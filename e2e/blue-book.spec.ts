@@ -196,4 +196,28 @@ test.describe.serial("Leonida Blue Book", () => {
     await expect(page.locator("section", { hasText: "Web figures" }).locator("tr", { hasText: "$99,999" })).toContainText("Web · example.com");
     await expect(page.locator("section", { hasText: "Latest player reports" })).not.toContainText("$99,999");
   });
+
+  test("the car list pages 20 at a time and search covers every page", async ({ page }) => {
+    const sql = postgres(E2E_ENV.DATABASE_URL, { max: 1 });
+    try {
+      for (let i = 1; i <= 25; i++) {
+        const n = String(i).padStart(2, "0");
+        await sql`insert into cars (slug, name, status) values (${`zz-page-car-${n}`}, ${`Zz Page Car ${n}`}, 'approved')`;
+      }
+    } finally {
+      await sql.end();
+    }
+    await page.goto("/");
+    const list = page.getByTestId("car-list").locator("li");
+    const pager = page.getByTestId("car-pagination");
+    await expect(list).toHaveCount(20);
+    await expect(pager).toContainText("Page 1 of 2");
+    await expect(pager.getByRole("button", { name: "Previous" })).toBeDisabled();
+    await pager.getByRole("button", { name: "Next" }).click();
+    await expect(pager).toContainText("Page 2 of 2");
+    await expect(page.getByTestId("car-list")).toContainText("Zz Page Car 25");
+    await page.getByLabel("Search cars").fill("page car 25");
+    await expect(list).toHaveCount(1);
+    await expect(pager).toHaveCount(0);
+  });
 });

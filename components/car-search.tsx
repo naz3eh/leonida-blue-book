@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
+export const PAGE_SIZE = 20;
 
 export type CarRow = {
   slug: string;
@@ -15,11 +18,15 @@ export type CarRow = {
 
 export function CarSearch({ cars }: { cars: CarRow[] }) {
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const inputId = useId();
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? cars.filter((c) => c.name.toLowerCase().includes(q)) : cars;
   }, [cars, query]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const current = Math.min(page, pageCount);
+  const visible = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
 
   return (
     <div className="space-y-4">
@@ -32,7 +39,10 @@ export function CarSearch({ cars }: { cars: CarRow[] }) {
           type="search"
           placeholder="Type a car name"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setPage(1);
+          }}
           className="h-10"
         />
       </div>
@@ -46,7 +56,7 @@ export function CarSearch({ cars }: { cars: CarRow[] }) {
         </p>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-card" data-testid="car-list">
-          {filtered.map((c) => (
+          {visible.map((c) => (
             <li key={c.slug}>
               <Link
                 href={`/cars/${c.slug}`}
@@ -75,6 +85,19 @@ export function CarSearch({ cars }: { cars: CarRow[] }) {
           ))}
         </ul>
       )}
+      {pageCount > 1 ? (
+        <nav aria-label="Car list pages" className="flex items-center justify-between gap-4" data-testid="car-pagination">
+          <Button variant="outline" size="sm" disabled={current === 1} onClick={() => setPage(current - 1)}>
+            Previous
+          </Button>
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            Page {current} of {pageCount}
+          </p>
+          <Button variant="outline" size="sm" disabled={current === pageCount} onClick={() => setPage(current + 1)}>
+            Next
+          </Button>
+        </nav>
+      ) : null}
     </div>
   );
 }
