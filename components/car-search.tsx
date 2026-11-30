@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 
 export const PAGE_SIZE = 20;
+const SHOWN_KEY = "car-list-shown";
 
 export type CarRow = {
   slug: string;
@@ -18,15 +18,37 @@ export type CarRow = {
 
 export function CarSearch({ cars }: { cars: CarRow[] }) {
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const sentinel = useRef<HTMLDivElement>(null);
   const inputId = useId();
+
+  // Remember how far the visitor scrolled so Back from a car page lands on the same rows.
+  useEffect(() => {
+    const saved = Number(sessionStorage.getItem(SHOWN_KEY));
+    if (saved > PAGE_SIZE) setShown(saved);
+  }, []);
+  useEffect(() => {
+    sessionStorage.setItem(SHOWN_KEY, String(shown));
+  }, [shown]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? cars.filter((c) => c.name.toLowerCase().includes(q)) : cars;
   }, [cars, query]);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const current = Math.min(page, pageCount);
-  const visible = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const visible = filtered.slice(0, shown);
+  const hasMore = filtered.length > shown;
+
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !hasMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setShown((n) => n + PAGE_SIZE);
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, shown]);
 
   return (
     <div className="space-y-4">
@@ -41,7 +63,7 @@ export function CarSearch({ cars }: { cars: CarRow[] }) {
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
-            setPage(1);
+            setShown(PAGE_SIZE);
           }}
           className="h-10"
         />
@@ -85,18 +107,10 @@ export function CarSearch({ cars }: { cars: CarRow[] }) {
           ))}
         </ul>
       )}
-      {pageCount > 1 ? (
-        <nav aria-label="Car list pages" className="flex items-center justify-between gap-4" data-testid="car-pagination">
-          <Button variant="outline" size="sm" disabled={current === 1} onClick={() => setPage(current - 1)}>
-            Previous
-          </Button>
-          <p className="text-sm text-muted-foreground" aria-live="polite">
-            Page {current} of {pageCount}
-          </p>
-          <Button variant="outline" size="sm" disabled={current === pageCount} onClick={() => setPage(current + 1)}>
-            Next
-          </Button>
-        </nav>
+      {hasMore ? (
+        <div ref={sentinel} className="py-2 text-center text-sm text-muted-foreground" data-testid="car-list-more">
+          Loading more cars…
+        </div>
       ) : null}
     </div>
   );
