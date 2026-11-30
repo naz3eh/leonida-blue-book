@@ -23,12 +23,17 @@ export function CarSearch({ cars }: { cars: CarRow[] }) {
   const inputId = useId();
 
   // Remember how far the visitor scrolled so Back from a car page lands on the same rows.
+  // Storage can be blocked by the browser; the list still works without it.
   useEffect(() => {
-    const saved = Number(sessionStorage.getItem(SHOWN_KEY));
-    if (saved > PAGE_SIZE) setShown(saved);
+    try {
+      const saved = Number(sessionStorage.getItem(SHOWN_KEY));
+      if (saved > PAGE_SIZE) setShown(saved);
+    } catch {}
   }, []);
   useEffect(() => {
-    sessionStorage.setItem(SHOWN_KEY, String(shown));
+    try {
+      sessionStorage.setItem(SHOWN_KEY, String(shown));
+    } catch {}
   }, [shown]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
