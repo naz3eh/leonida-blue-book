@@ -31,12 +31,16 @@ async function main() {
       let carId = carIds.get(key);
       if (carId === undefined) {
         const [existing] = await db
-          .select({ id: schema.cars.id })
+          .select({ id: schema.cars.id, status: schema.cars.status })
           .from(schema.cars)
           .where(sql`lower(${schema.cars.name}) = ${key}`)
           .limit(1);
         if (existing) {
           carId = existing.id;
+          // A listed name is vetted, so approve it; approved cars can't be renamed or merged away.
+          if (existing.status === "pending") {
+            await db.update(schema.cars).set({ status: "approved" }).where(eq(schema.cars.id, carId));
+          }
         } else {
           const base = slugify(f.carName);
           let slug = base;

@@ -188,5 +188,8 @@ test.describe.serial("Leonida Blue Book", () => {
     await page.goto("/");
     await expect(page.getByTestId("report-list")).not.toContainText("$99,999");
     await expect(page.getByTestId("car-list")).toContainText("1 from the web");
+    await adminLogin(page);
+    await expect(page.locator("section", { hasText: "Web figures" }).locator("tr", { hasText: "$99,999" })).toContainText("Web · example.com");
+    await expect(page.locator("section", { hasText: "Latest player reports" })).not.toContainText("$99,999");
   });
 });
