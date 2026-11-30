@@ -171,7 +171,7 @@ test.describe.serial("Leonida Blue Book", () => {
     await expect(page.getByTestId("median-waink")).toHaveText("$12,000");
   });
 
-  test("web figures are labeled, linked and kept out of player stats", async ({ page }) => {
+  test("web figures are labeled, linked and counted in medians but not as reports", async ({ page }) => {
     const sql = postgres(E2E_ENV.DATABASE_URL, { max: 1 });
     try {
       await sql`insert into reports (car_id, source, amount, ip_hash, origin, source_url)
@@ -183,13 +183,44 @@ test.describe.serial("Leonida Blue Book", () => {
     const web = page.getByTestId("web-figures");
     await expect(web).toContainText("$99,999");
     await expect(web.getByRole("link", { name: "Web · example.com" })).toHaveAttribute("href", "https://example.com/guide");
-    await expect(page.getByTestId("median-waink")).toHaveText("$12,000");
+    await expect(page.getByTestId("median-waink")).toHaveText("$13,500");
+    await expect(page.getByTestId("stats-waink")).toContainText("$99,999");
+    await expect(page.getByTestId("includes-web-waink")).toHaveText("Includes 1 web figure");
+    await expect(page.getByTestId("includes-web-fence")).toHaveCount(0);
     await expect(page.getByTestId("report-list")).not.toContainText("$99,999");
     await page.goto("/");
     await expect(page.getByTestId("report-list")).not.toContainText("$99,999");
     await expect(page.getByTestId("car-list")).toContainText("1 from the web");
+    await expect(page.getByTestId("car-list")).toContainText("includes web figures");
     await adminLogin(page);
     await expect(page.locator("section", { hasText: "Web figures" }).locator("tr", { hasText: "$99,999" })).toContainText("Web · example.com");
     await expect(page.locator("section", { hasText: "Latest player reports" })).not.toContainText("$99,999");
+  });
+
+  test("the car list loads 20 more at the bottom and search covers every car", async ({ page }) => {
+    const sql = postgres(E2E_ENV.DATABASE_URL, { max: 1 });
+    try {
+      for (let i = 1; i <= 25; i++) {
+        const n = String(i).padStart(2, "0");
+        await sql`insert into cars (slug, name, status) values (${`zz-page-car-${n}`}, ${`Zz Page Car ${n}`}, 'approved')`;
+      }
+    } finally {
+      await sql.end();
+    }
+    await page.goto("/");
+    const list = page.getByTestId("car-list").locator("li");
+    await expect(list).toHaveCount(20);
+    await expect(page.getByRole("button", { name: /next|previous/i })).toHaveCount(0);
+    await page.getByTestId("car-list-more").scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("car-list")).toContainText("Zz Page Car 25");
+    await expect(page.getByTestId("car-list-more")).toHaveCount(0);
+
+    await page.getByRole("link", { name: /Zz Page Car 25/ }).click();
+    await expect(page).toHaveURL(/zz-page-car-25/);
+    await page.goBack();
+    await expect(page.getByTestId("car-list")).toContainText("Zz Page Car 25");
+
+    await page.getByLabel("Search cars").fill("page car 25");
+    await expect(list).toHaveCount(1);
   });
 });

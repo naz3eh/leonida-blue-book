@@ -12,7 +12,7 @@ Next.js 15 (App Router, React 19, strict TypeScript), Tailwind CSS 4 and shadcn/
 
 ## How the numbers work
 
-- Each car has separate stats for WAINK, fence and Randy reports.
+- Each car has separate stats for WAINK, fence and Randy reports, including any figures from the web (see below).
 - Fewer than 3 visible reports for a source: "Not enough reports yet" and the count, no median.
 - 3 or more: the median is shown. With 3 or 4 reports, low and high are the plain min and max.
 - 5 or more: low and high leave out values outside 1.5 × IQR. The median always uses every visible report.
@@ -21,7 +21,7 @@ Next.js 15 (App Router, React 19, strict TypeScript), Tailwind CSS 4 and shadcn/
 
 ## Figures from the web
 
-`data/web-figures.json` lists prices other sites published (WAINK scans, fence payouts, Randy's wish-list pay), each with the page it came from. They are stored as reports with `origin = 'web'` and the page URL, and shown on car pages under "Found on the web" with a link to the site. They never count toward the player medians, ranges, report counts, recent reports or OG images.
+`data/web-figures.json` lists prices other sites published (WAINK scans, fence payouts, Randy's wish-list pay), each with the page it came from. They are stored as reports with `origin = 'web'` and the page URL, and shown on car pages under "Found on the web" with a link to the site. They count toward the medians and low/high ranges (on car pages, the home list and OG images), which are labeled "includes web figures" when they do, and they always count in the 30-day view because their date is the import date. They are not counted as reports and never appear in recent reports.
 
 To add more, append figures to the file (one array per car: name, then one or more amounts) and deploy. `pnpm db:import-web` loads anything new; rerunning it skips figures already loaded and cars that already exist, and leaves figures a moderator hid hidden.
 

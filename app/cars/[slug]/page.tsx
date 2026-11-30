@@ -88,7 +88,7 @@ export default async function CarPage({ params, searchParams }: Props) {
         </h2>
         <div className="grid gap-4 sm:grid-cols-3">
           {SOURCES.map((s) => (
-            <SourceStatsCard key={s} source={s} stats={detail.stats[s]} />
+            <SourceStatsCard key={s} source={s} stats={detail.stats[s]} webCount={detail.webCounts[s]} />
           ))}
         </div>
         <p className="text-sm text-muted-foreground">
@@ -122,7 +122,8 @@ export default async function CarPage({ params, searchParams }: Props) {
             </h2>
             <p className="text-sm text-muted-foreground">
               Figures other sites published from their own playthroughs. They are not player reports
-              here, they are not official, and they are not counted in the medians above.
+              here and they are not official. They are counted in the medians above, which say so when
+              they include them.
             </p>
           </div>
           <WebFigureList figures={webFigures} />

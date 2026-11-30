@@ -2,7 +2,15 @@ import type { Source } from "@/db/schema";
 import { SOURCE_DESCRIPTIONS, SOURCE_LABELS } from "@/lib/sources";
 import { formatAmount, MIN_REPORTS, type SourceStats } from "@/lib/stats";
 
-export function SourceStatsCard({ source, stats }: { source: Source; stats: SourceStats }) {
+export function SourceStatsCard({
+  source,
+  stats,
+  webCount = 0,
+}: {
+  source: Source;
+  stats: SourceStats;
+  webCount?: number;
+}) {
   return (
     <section
       className="rounded-xl border border-border bg-card p-4"
@@ -44,6 +52,11 @@ export function SourceStatsCard({ source, stats }: { source: Source; stats: Sour
           </p>
         </div>
       )}
+      {webCount > 0 ? (
+        <p className="mt-3 text-xs text-muted-foreground" data-testid={`includes-web-${source}`}>
+          Includes {webCount} web {webCount === 1 ? "figure" : "figures"}
+        </p>
+      ) : null}
     </section>
   );
 }
