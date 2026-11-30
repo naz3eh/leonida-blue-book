@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { config } from "dotenv";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../db/schema";
@@ -30,17 +30,19 @@ async function main() {
       const key = f.carName.toLowerCase();
       let carId = carIds.get(key);
       if (carId === undefined) {
-        const [existing] = await db
-          .select({ id: schema.cars.id, status: schema.cars.status })
-          .from(schema.cars)
-          .where(sql`lower(${schema.cars.name}) = ${key}`)
-          .limit(1);
+        // A listed name is vetted, so approve a matching pending car; approved cars can't be renamed or merged away.
+        // Approve in the same statement that matches the name so a concurrent rename can't slip in between.
+        const nameMatches = sql`lower(${schema.cars.name}) = ${key}`;
+        const [approved] = await db
+          .update(schema.cars)
+          .set({ status: "approved" })
+          .where(and(nameMatches, eq(schema.cars.status, "pending")))
+          .returning({ id: schema.cars.id });
+        const [existing] = approved
+          ? [approved]
+          : await db.select({ id: schema.cars.id }).from(schema.cars).where(nameMatches).limit(1);
         if (existing) {
           carId = existing.id;
-          // A listed name is vetted, so approve it; approved cars can't be renamed or merged away.
-          if (existing.status === "pending") {
-            await db.update(schema.cars).set({ status: "approved" }).where(eq(schema.cars.id, carId));
-          }
         } else {
           const base = slugify(f.carName);
           let slug = base;
