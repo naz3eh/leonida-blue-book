@@ -14,6 +14,7 @@ export default async function HomePage() {
     name: c.name,
     class: c.class,
     reportCount: c.reportCount,
+    webFigureCount: c.webFigureCount,
     median: c.stats.enough ? formatAmount(c.stats.median) : null,
   }));
 

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import type { Source } from "@/db/schema";
+import type { Origin, Source } from "@/db/schema";
 import { computeStats, type SourceStats } from "./stats";
 import { SOURCES } from "./sources";
 
@@ -13,6 +13,7 @@ export type CarListItem = {
   name: string;
   class: string | null;
   reportCount: number;
+  webFigureCount: number;
   stats: SourceStats;
 };
 
@@ -23,7 +24,8 @@ export async function listApprovedCars(): Promise<CarListItem[]> {
       slug: cars.slug,
       name: cars.name,
       class: cars.class,
-      amounts: sql<number[]>`coalesce(array_agg(${reports.amount}) filter (where ${reports.id} is not null), '{}')`,
+      amounts: sql<number[]>`coalesce(array_agg(${reports.amount}) filter (where ${reports.origin} = 'player'), '{}')`,
+      webFigureCount: sql<number>`count(${reports.id}) filter (where ${reports.origin} = 'web')::int`,
     })
     .from(cars)
     .leftJoin(reports, and(eq(reports.carId, cars.id), eq(reports.status, "visible")))
@@ -38,10 +40,16 @@ export async function listApprovedCars(): Promise<CarListItem[]> {
         name: r.name,
         class: r.class,
         reportCount: amounts.length,
+        webFigureCount: Number(r.webFigureCount),
         stats: computeStats(amounts),
       };
     })
-    .sort((a, b) => b.reportCount - a.reportCount || a.name.localeCompare(b.name));
+    .sort(
+      (a, b) =>
+        b.reportCount - a.reportCount ||
+        b.webFigureCount - a.webFigureCount ||
+        a.name.localeCompare(b.name),
+    );
 }
 
 export type PublicReport = {
@@ -71,7 +79,7 @@ export async function recentReports(limit = 20): Promise<PublicReport[]> {
     .select(publicReportFields)
     .from(reports)
     .innerJoin(cars, eq(cars.id, reports.carId))
-    .where(and(eq(reports.status, "visible"), eq(cars.status, "approved")))
+    .where(and(eq(reports.status, "visible"), eq(reports.origin, "player"), eq(cars.status, "approved")))
     .orderBy(desc(reports.createdAt), desc(reports.id))
     .limit(limit);
 }
@@ -95,7 +103,7 @@ export type CarDetail = {
 };
 
 export async function getCarDetail(carId: number, range: Range): Promise<CarDetail> {
-  const conditions = [eq(reports.carId, carId), eq(reports.status, "visible")];
+  const conditions = [eq(reports.carId, carId), eq(reports.status, "visible"), eq(reports.origin, "player")];
   if (range === "30d") {
     conditions.push(gte(reports.createdAt, new Date(Date.now() - RANGE_DAYS * 86400_000)));
   }
@@ -109,6 +117,31 @@ export async function getCarDetail(carId: number, range: Range): Promise<CarDeta
     SOURCES.map((s) => [s, computeStats(rows.filter((r) => r.source === s).map((r) => r.amount))]),
   ) as Record<Source, SourceStats>;
   return { stats, totalReports: rows.length, reports: rows.slice(0, 50) };
+}
+
+export type WebFigureRow = {
+  id: number;
+  source: Source;
+  amount: number;
+  platform: "ps5" | "xbox" | null;
+  sourceUrl: string;
+  createdAt: Date;
+};
+
+export async function getWebFigures(carId: number): Promise<WebFigureRow[]> {
+  const rows = await getDb()
+    .select({
+      id: reports.id,
+      source: reports.source,
+      amount: reports.amount,
+      platform: reports.platform,
+      sourceUrl: reports.sourceUrl,
+      createdAt: reports.createdAt,
+    })
+    .from(reports)
+    .where(and(eq(reports.carId, carId), eq(reports.status, "visible"), eq(reports.origin, "web")))
+    .orderBy(reports.source, desc(reports.amount));
+  return rows.map((r) => ({ ...r, sourceUrl: r.sourceUrl ?? "" }));
 }
 
 export async function listCarOptions() {
@@ -135,8 +168,10 @@ export async function listPendingCars() {
     .orderBy(desc(cars.createdAt));
 }
 
-export async function listLatestReportsForAdmin(limit = 100) {
-  return getDb()
+export type AdminReport = Awaited<ReturnType<typeof listLatestReportsForAdmin>>[number];
+
+export async function listLatestReportsForAdmin(origin: Origin, limit?: number) {
+  const query = getDb()
     .select({
       id: reports.id,
       source: reports.source,
@@ -146,12 +181,16 @@ export async function listLatestReportsForAdmin(limit = 100) {
       status: reports.status,
       createdAt: reports.createdAt,
       ipHash: reports.ipHash,
+      origin: reports.origin,
+      sourceUrl: reports.sourceUrl,
       carName: cars.name,
       carSlug: cars.slug,
       carStatus: cars.status,
     })
     .from(reports)
     .innerJoin(cars, eq(cars.id, reports.carId))
+    .where(eq(reports.origin, origin))
     .orderBy(desc(reports.createdAt), desc(reports.id))
-    .limit(limit);
+    .$dynamic();
+  return limit === undefined ? query : query.limit(limit);
 }

@@ -19,6 +19,12 @@ Next.js 15 (App Router, React 19, strict TypeScript), Tailwind CSS 4 and shadcn/
 - Car pages default to the last 30 days, with an all-time toggle.
 - New car names go into a pending queue and appear publicly after an admin approves them.
 
+## Figures from the web
+
+`data/web-figures.json` lists prices other sites published (WAINK scans, fence payouts, Randy's wish-list pay), each with the page it came from. They are stored as reports with `origin = 'web'` and the page URL, and shown on car pages under "Found on the web" with a link to the site. They never count toward the player medians, ranges, report counts, recent reports or OG images.
+
+To add more, append figures to the file (one array per car: name, then one or more amounts) and deploy. `pnpm db:import-web` loads anything new; rerunning it skips figures already loaded and cars that already exist, and leaves figures a moderator hid hidden.
+
 ## Local setup
 
 Requirements: Node 20+, pnpm 9+, and a Postgres database (local Docker or a Neon branch).
@@ -71,6 +77,7 @@ Generate the two random strings with `openssl rand -hex 32`.
 | `pnpm test:e2e` | Playwright end-to-end tests (see below) |
 | `pnpm db:generate` | Generate a new migration after editing `db/schema.ts` |
 | `pnpm db:migrate` | Apply migrations in `db/migrations` to `DATABASE_URL_UNPOOLED` or `DATABASE_URL` |
+| `pnpm db:import-web` | Load `data/web-figures.json` into the same database (safe to rerun) |
 
 ## End-to-end tests
 
@@ -99,7 +106,7 @@ E2E_DATABASE_URL=postgres://postgres:postgres@localhost:5432/lbb_test pnpm test:
    - `IP_HASH_SALT` = output of `openssl rand -hex 32`
    - `ADMIN_TOKEN` = output of `openssl rand -hex 32`
    - Leave `LOCAL_UPLOADS` unset.
-7. **Migrations run on deploy.** Production builds use the `vercel-build` script (`scripts/vercel-build.sh`), which runs `pnpm db:migrate` before `next build`. The build fails with a clear message if `DATABASE_URL` is missing. Preview builds skip migrations. To migrate by hand instead:
+7. **Migrations run on deploy.** Production builds use the `vercel-build` script (`scripts/vercel-build.sh`), which runs `pnpm db:migrate` and then `pnpm db:import-web` before `next build`. The build fails with a clear message if `DATABASE_URL` is missing. Preview builds skip migrations. To migrate by hand instead:
    ```bash
    pnpm install
    pnpm dlx vercel link

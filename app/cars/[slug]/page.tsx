@@ -3,8 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PriceNote } from "@/components/price-note";
 import { ReportList } from "@/components/report-list";
+import { WebFigureList } from "@/components/web-figure-list";
 import { SourceStatsCard } from "@/components/source-stats";
-import { getApprovedCarBySlug, getCarDetail, RANGE_DAYS, type Range } from "@/lib/queries";
+import { getApprovedCarBySlug, getCarDetail, getWebFigures, RANGE_DAYS, type Range } from "@/lib/queries";
 import { SITE_NAME } from "@/lib/site";
 import { SOURCES } from "@/lib/sources";
 
@@ -38,7 +39,7 @@ export default async function CarPage({ params, searchParams }: Props) {
   const range = parseRange((await searchParams).range);
   const car = await getApprovedCarBySlug(slug);
   if (!car) notFound();
-  const detail = await getCarDetail(car.id, range);
+  const [detail, webFigures] = await Promise.all([getCarDetail(car.id, range), getWebFigures(car.id)]);
 
   const tab = (value: Range, label: string) => (
     <Link
@@ -112,6 +113,21 @@ export default async function CarPage({ params, searchParams }: Props) {
           <ReportList reports={detail.reports} />
         )}
       </section>
+
+      {webFigures.length > 0 ? (
+        <section aria-labelledby="web-heading" className="space-y-4" data-testid="web-figures">
+          <div className="space-y-1">
+            <h2 id="web-heading" className="text-xl font-semibold">
+              Found on the web
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Figures other sites published from their own playthroughs. They are not player reports
+              here, they are not official, and they are not counted in the medians above.
+            </p>
+          </div>
+          <WebFigureList figures={webFigures} />
+        </section>
+      ) : null}
     </div>
   );
 }

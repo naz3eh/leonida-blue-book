@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
+import postgres from "postgres";
 import sharp from "sharp";
+import { E2E_ENV } from "../playwright.config";
 import { adminLogin, fillReport, newVisitor, report, submit, waitForTurnstile } from "./helpers";
 
 const CAR = "Test Coupe Alpha";
@@ -167,5 +169,27 @@ test.describe.serial("Leonida Blue Book", () => {
     await page.locator("tr", { hasText: "$15,000" }).getByRole("button", { name: "Unhide" }).click();
     await page.goto(`/cars/${SLUG}`);
     await expect(page.getByTestId("median-waink")).toHaveText("$12,000");
+  });
+
+  test("web figures are labeled, linked and kept out of player stats", async ({ page }) => {
+    const sql = postgres(E2E_ENV.DATABASE_URL, { max: 1 });
+    try {
+      await sql`insert into reports (car_id, source, amount, ip_hash, origin, source_url)
+        select id, 'waink', 99999, 'web', 'web', 'https://example.com/guide' from cars where slug = ${SLUG}`;
+    } finally {
+      await sql.end();
+    }
+    await page.goto(`/cars/${SLUG}`);
+    const web = page.getByTestId("web-figures");
+    await expect(web).toContainText("$99,999");
+    await expect(web.getByRole("link", { name: "Web · example.com" })).toHaveAttribute("href", "https://example.com/guide");
+    await expect(page.getByTestId("median-waink")).toHaveText("$12,000");
+    await expect(page.getByTestId("report-list")).not.toContainText("$99,999");
+    await page.goto("/");
+    await expect(page.getByTestId("report-list")).not.toContainText("$99,999");
+    await expect(page.getByTestId("car-list")).toContainText("1 from the web");
+    await adminLogin(page);
+    await expect(page.locator("section", { hasText: "Web figures" }).locator("tr", { hasText: "$99,999" })).toContainText("Web · example.com");
+    await expect(page.locator("section", { hasText: "Latest player reports" })).not.toContainText("$99,999");
   });
 });

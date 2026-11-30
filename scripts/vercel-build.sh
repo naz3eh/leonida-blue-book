@@ -8,5 +8,6 @@ if [ "$VERCEL_ENV" = "production" ]; then
     exit 1
   fi
   pnpm db:migrate
+  pnpm db:import-web
 fi
 pnpm build
