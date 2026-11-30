@@ -6,6 +6,7 @@ import { listCarOptions, listLatestReportsForAdmin, listPendingCars } from "@/li
 import { PLATFORM_LABELS, SOURCE_LABELS } from "@/lib/sources";
 import { formatAmount } from "@/lib/stats";
 import { relativeTime } from "@/lib/time";
+import { siteName } from "@/lib/web-figures";
 import { approveCar, logout, setReportStatus } from "./actions";
 import { LoginForm, MergeForm, RenameForm } from "./forms";
 
@@ -103,7 +104,7 @@ export default async function AdminPage() {
                   <th scope="col" className="px-3 py-2 font-medium">Source</th>
                   <th scope="col" className="px-3 py-2 font-medium">Platform</th>
                   <th scope="col" className="px-3 py-2 font-medium">Shot</th>
-                  <th scope="col" className="px-3 py-2 font-medium">IP hash</th>
+                  <th scope="col" className="px-3 py-2 font-medium">IP hash / origin</th>
                   <th scope="col" className="px-3 py-2 font-medium">When</th>
                   <th scope="col" className="px-3 py-2 font-medium">Status</th>
                 </tr>
@@ -134,7 +135,15 @@ export default async function AdminPage() {
                         "–"
                       )}
                     </td>
-                    <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{r.ipHash.slice(0, 10)}</td>
+                    <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
+                      {r.origin === "web" && r.sourceUrl ? (
+                        <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-sans text-primary hover:underline">
+                          Web · {siteName(r.sourceUrl)}
+                        </a>
+                      ) : (
+                        r.ipHash.slice(0, 10)
+                      )}
+                    </td>
                     <td className="px-3 py-2 text-muted-foreground">{relativeTime(r.createdAt, now)}</td>
                     <td className="px-3 py-2">
                       <form action={setReportStatus} className="flex items-center gap-2">

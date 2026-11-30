@@ -9,6 +9,7 @@ export type CarRow = {
   name: string;
   class: string | null;
   reportCount: number;
+  webFigureCount: number;
   median: string | null;
 };
 
@@ -61,6 +62,9 @@ export function CarSearch({ cars }: { cars: CarRow[] }) {
                   </span>
                   <span className="text-sm text-muted-foreground">
                     {c.reportCount} {c.reportCount === 1 ? "report" : "reports"}
+                    {c.webFigureCount > 0
+                      ? ` · ${c.webFigureCount} from the web`
+                      : ""}
                   </span>
                 </span>
               </Link>
