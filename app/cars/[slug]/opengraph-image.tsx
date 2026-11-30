@@ -21,7 +21,8 @@ export default async function Image({ params }: { params: Promise<{ slug: string
     subtitle: `${detail.totalReports} ${detail.totalReports === 1 ? "report" : "reports"} in the last 30 days · median in-game cash`,
     stats: SOURCES.map((s) => {
       const st = detail.stats[s];
-      return { label: SOURCE_LABELS[s], value: st.enough ? formatAmount(st.median) : "Not enough reports yet" };
+      const label = detail.webCounts[s] > 0 ? `${SOURCE_LABELS[s]} · incl. web` : SOURCE_LABELS[s];
+      return { label, value: st.enough ? formatAmount(st.median) : "Not enough reports yet" };
     }),
   });
 }

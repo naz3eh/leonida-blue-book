@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { Origin, Source } from "@/db/schema";
 import { computeStats, type SourceStats } from "./stats";
@@ -24,7 +24,8 @@ export async function listApprovedCars(): Promise<CarListItem[]> {
       slug: cars.slug,
       name: cars.name,
       class: cars.class,
-      amounts: sql<number[]>`coalesce(array_agg(${reports.amount}) filter (where ${reports.origin} = 'player'), '{}')`,
+      amounts: sql<number[]>`coalesce(array_agg(${reports.amount}) filter (where ${reports.id} is not null), '{}')`,
+      reportCount: sql<number>`count(${reports.id}) filter (where ${reports.origin} = 'player')::int`,
       webFigureCount: sql<number>`count(${reports.id}) filter (where ${reports.origin} = 'web')::int`,
     })
     .from(cars)
@@ -39,7 +40,7 @@ export async function listApprovedCars(): Promise<CarListItem[]> {
         slug: r.slug,
         name: r.name,
         class: r.class,
-        reportCount: amounts.length,
+        reportCount: Number(r.reportCount),
         webFigureCount: Number(r.webFigureCount),
         stats: computeStats(amounts),
       };
@@ -98,25 +99,44 @@ export type Range = "30d" | "all";
 
 export type CarDetail = {
   stats: Record<Source, SourceStats>;
+  webCounts: Record<Source, number>;
   totalReports: number;
   reports: PublicReport[];
 };
 
 export async function getCarDetail(carId: number, range: Range): Promise<CarDetail> {
-  const conditions = [eq(reports.carId, carId), eq(reports.status, "visible"), eq(reports.origin, "player")];
+  const conditions = [eq(reports.carId, carId), eq(reports.status, "visible")];
   if (range === "30d") {
-    conditions.push(gte(reports.createdAt, new Date(Date.now() - RANGE_DAYS * 86400_000)));
+    // Web figures are dated by when they were imported, not observed, so the range doesn't apply to them.
+    conditions.push(
+      or(eq(reports.origin, "web"), gte(reports.createdAt, new Date(Date.now() - RANGE_DAYS * 86400_000)))!,
+    );
   }
-  const rows = await getDb()
-    .select(publicReportFields)
+  const all = await getDb()
+    .select({ ...publicReportFields, origin: reports.origin })
     .from(reports)
     .innerJoin(cars, eq(cars.id, reports.carId))
     .where(and(...conditions))
     .orderBy(desc(reports.createdAt), desc(reports.id));
   const stats = Object.fromEntries(
-    SOURCES.map((s) => [s, computeStats(rows.filter((r) => r.source === s).map((r) => r.amount))]),
+    SOURCES.map((s) => [s, computeStats(all.filter((r) => r.source === s).map((r) => r.amount))]),
   ) as Record<Source, SourceStats>;
-  return { stats, totalReports: rows.length, reports: rows.slice(0, 50) };
+  const webCounts = Object.fromEntries(
+    SOURCES.map((s) => [s, all.filter((r) => r.source === s && r.origin === "web").length]),
+  ) as Record<Source, number>;
+  const rows: PublicReport[] = all
+    .filter((r) => r.origin === "player")
+    .map((r) => ({
+      id: r.id,
+      source: r.source,
+      amount: r.amount,
+      platform: r.platform,
+      screenshotUrl: r.screenshotUrl,
+      createdAt: r.createdAt,
+      carName: r.carName,
+      carSlug: r.carSlug,
+    }));
+  return { stats, webCounts, totalReports: rows.length, reports: rows.slice(0, 50) };
 }
 
 export type WebFigureRow = {

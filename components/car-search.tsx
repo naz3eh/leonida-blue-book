@@ -60,6 +60,9 @@ export function CarSearch({ cars }: { cars: CarRow[] }) {
                   <span className="block font-semibold tabular-nums">
                     {c.median ?? <span className="text-sm font-normal text-muted-foreground">Not enough reports yet</span>}
                   </span>
+                  {c.median && c.webFigureCount > 0 ? (
+                    <span className="block text-xs text-muted-foreground">includes web figures</span>
+                  ) : null}
                   <span className="text-sm text-muted-foreground">
                     {c.reportCount} {c.reportCount === 1 ? "report" : "reports"}
                     {c.webFigureCount > 0
