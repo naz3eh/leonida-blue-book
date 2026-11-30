@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { adminConfigured, isAdmin } from "@/lib/admin-auth";
-import { listCarOptions, listLatestReportsForAdmin, listPendingCars } from "@/lib/queries";
+import { type AdminReport, listCarOptions, listLatestReportsForAdmin, listPendingCars } from "@/lib/queries";
 import { PLATFORM_LABELS, SOURCE_LABELS } from "@/lib/sources";
 import { formatAmount } from "@/lib/stats";
 import { relativeTime } from "@/lib/time";
@@ -35,9 +35,10 @@ export default async function AdminPage() {
     );
   }
 
-  const [pending, reports, approved] = await Promise.all([
+  const [pending, reports, webFigures, approved] = await Promise.all([
     listPendingCars(),
-    listLatestReportsForAdmin(100),
+    listLatestReportsForAdmin("player", 100),
+    listLatestReportsForAdmin("web"),
     listCarOptions(),
   ]);
   const now = new Date();
@@ -90,78 +91,95 @@ export default async function AdminPage() {
 
       <section aria-labelledby="reports-heading" className="space-y-4">
         <h2 id="reports-heading" className="text-xl font-semibold">
-          Latest reports
+          Latest player reports
         </h2>
         {reports.length === 0 ? (
           <p className="text-muted-foreground">No reports yet.</p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full text-sm">
-              <thead className="bg-card text-left text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">Car</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Amount</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Source</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Platform</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Shot</th>
-                  <th scope="col" className="px-3 py-2 font-medium">IP hash / origin</th>
-                  <th scope="col" className="px-3 py-2 font-medium">When</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {reports.map((r) => (
-                  <tr key={r.id} className={r.status === "hidden" ? "opacity-70" : undefined}>
-                    <td className="px-3 py-2">
-                      {r.carStatus === "approved" ? (
-                        <Link href={`/cars/${r.carSlug}`} className="text-primary hover:underline">
-                          {r.carName}
-                        </Link>
-                      ) : (
-                        <span>
-                          {r.carName} <span className="text-muted-foreground">(pending)</span>
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 tabular-nums">{formatAmount(r.amount)}</td>
-                    <td className="px-3 py-2">{SOURCE_LABELS[r.source]}</td>
-                    <td className="px-3 py-2">{r.platform ? PLATFORM_LABELS[r.platform] : "–"}</td>
-                    <td className="px-3 py-2">
-                      {r.screenshotUrl ? (
-                        <a href={r.screenshotUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-                          View
-                        </a>
-                      ) : (
-                        "–"
-                      )}
-                    </td>
-                    <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
-                      {r.origin === "web" && r.sourceUrl ? (
-                        <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-sans text-primary hover:underline">
-                          Web · {siteName(r.sourceUrl)}
-                        </a>
-                      ) : (
-                        r.ipHash.slice(0, 10)
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-muted-foreground">{relativeTime(r.createdAt, now)}</td>
-                    <td className="px-3 py-2">
-                      <form action={setReportStatus} className="flex items-center gap-2">
-                        <input type="hidden" name="reportId" value={r.id} />
-                        <input type="hidden" name="status" value={r.status === "visible" ? "hidden" : "visible"} />
-                        <span className={r.status === "hidden" ? "text-destructive" : undefined}>{r.status}</span>
-                        <Button type="submit" variant="outline" size="xs">
-                          {r.status === "visible" ? "Hide" : "Unhide"}
-                        </Button>
-                      </form>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ReportTable reports={reports} now={now} />
         )}
       </section>
+
+      <section aria-labelledby="web-heading" className="space-y-4">
+        <h2 id="web-heading" className="text-xl font-semibold">
+          Web figures
+        </h2>
+        {webFigures.length === 0 ? (
+          <p className="text-muted-foreground">No web figures loaded.</p>
+        ) : (
+          <ReportTable reports={webFigures} now={now} />
+        )}
+      </section>
+    </div>
+  );
+}
+
+function ReportTable({ reports, now }: { reports: AdminReport[]; now: Date }) {
+  return (
+    <div className="overflow-x-auto rounded-xl border border-border">
+      <table className="w-full text-sm">
+        <thead className="bg-card text-left text-muted-foreground">
+          <tr>
+            <th scope="col" className="px-3 py-2 font-medium">Car</th>
+            <th scope="col" className="px-3 py-2 font-medium">Amount</th>
+            <th scope="col" className="px-3 py-2 font-medium">Source</th>
+            <th scope="col" className="px-3 py-2 font-medium">Platform</th>
+            <th scope="col" className="px-3 py-2 font-medium">Shot</th>
+            <th scope="col" className="px-3 py-2 font-medium">IP hash / origin</th>
+            <th scope="col" className="px-3 py-2 font-medium">When</th>
+            <th scope="col" className="px-3 py-2 font-medium">Status</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {reports.map((r) => (
+            <tr key={r.id} className={r.status === "hidden" ? "opacity-70" : undefined}>
+              <td className="px-3 py-2">
+                {r.carStatus === "approved" ? (
+                  <Link href={`/cars/${r.carSlug}`} className="text-primary hover:underline">
+                    {r.carName}
+                  </Link>
+                ) : (
+                  <span>
+                    {r.carName} <span className="text-muted-foreground">(pending)</span>
+                  </span>
+                )}
+              </td>
+              <td className="px-3 py-2 tabular-nums">{formatAmount(r.amount)}</td>
+              <td className="px-3 py-2">{SOURCE_LABELS[r.source]}</td>
+              <td className="px-3 py-2">{r.platform ? PLATFORM_LABELS[r.platform] : "–"}</td>
+              <td className="px-3 py-2">
+                {r.screenshotUrl ? (
+                  <a href={r.screenshotUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                    View
+                  </a>
+                ) : (
+                  "–"
+                )}
+              </td>
+              <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
+                {r.origin === "web" && r.sourceUrl ? (
+                  <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-sans text-primary hover:underline">
+                    Web · {siteName(r.sourceUrl)}
+                  </a>
+                ) : (
+                  r.ipHash.slice(0, 10)
+                )}
+              </td>
+              <td className="px-3 py-2 text-muted-foreground">{relativeTime(r.createdAt, now)}</td>
+              <td className="px-3 py-2">
+                <form action={setReportStatus} className="flex items-center gap-2">
+                  <input type="hidden" name="reportId" value={r.id} />
+                  <input type="hidden" name="status" value={r.status === "visible" ? "hidden" : "visible"} />
+                  <span className={r.status === "hidden" ? "text-destructive" : undefined}>{r.status}</span>
+                  <Button type="submit" variant="outline" size="xs">
+                    {r.status === "visible" ? "Hide" : "Unhide"}
+                  </Button>
+                </form>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

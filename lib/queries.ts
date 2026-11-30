@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import type { Source } from "@/db/schema";
+import type { Origin, Source } from "@/db/schema";
 import { computeStats, type SourceStats } from "./stats";
 import { SOURCES } from "./sources";
 
@@ -168,8 +168,10 @@ export async function listPendingCars() {
     .orderBy(desc(cars.createdAt));
 }
 
-export async function listLatestReportsForAdmin(limit = 100) {
-  return getDb()
+export type AdminReport = Awaited<ReturnType<typeof listLatestReportsForAdmin>>[number];
+
+export async function listLatestReportsForAdmin(origin: Origin, limit?: number) {
+  const query = getDb()
     .select({
       id: reports.id,
       source: reports.source,
@@ -187,6 +189,8 @@ export async function listLatestReportsForAdmin(limit = 100) {
     })
     .from(reports)
     .innerJoin(cars, eq(cars.id, reports.carId))
+    .where(eq(reports.origin, origin))
     .orderBy(desc(reports.createdAt), desc(reports.id))
-    .limit(limit);
+    .$dynamic();
+  return limit === undefined ? query : query.limit(limit);
 }
